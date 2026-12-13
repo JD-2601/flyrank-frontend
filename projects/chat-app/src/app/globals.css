@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+:root {
+  --text: #111111;
+  --bg: #fafafa;
+  --accent: #4f6df5;
+  --muted: #5b5b5b;
+  --border: #e2e2e2;
+  color-scheme: light;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+button:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dot {
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+  border-radius: 9999px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+/* Motion only for people who have not asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .msg-in {
+    animation: msg-in 160ms ease-out;
+  }
+  .dot {
+    animation: dot-pulse 1.2s infinite ease-in-out;
+  }
+  .dot:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .dot:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
