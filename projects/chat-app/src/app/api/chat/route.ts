@@ -1,6 +1,7 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  stepCountIs,
   streamText,
   toUIMessageStream,
   type UIMessage,
@@ -8,10 +9,13 @@ import {
 import {
   MAX_HISTORY_MESSAGES,
   MAX_OUTPUT_TOKENS,
+  MAX_STEPS,
   MAX_USER_MESSAGE_CHARS,
   SYSTEM_PROMPT,
+  TOOLS,
   getChatModel,
 } from "@/lib/chat-config";
+import { toolErrorMessage } from "@/lib/page-meta-tool";
 
 // Allow streaming responses up to 30 seconds.
 export const maxDuration = 30;
@@ -50,13 +54,19 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     instructions: SYSTEM_PROMPT,
-    messages: await convertToModelMessages(messages),
+    // A tool call that was cut off (Stop pressed mid-tool, tab closed) has no result. Drop it so the
+    // next message still works instead of the provider rejecting a dangling call.
+    messages: await convertToModelMessages(messages, { tools: TOOLS, ignoreIncompleteToolCalls: true }),
+    tools: TOOLS,
+    stopWhen: stepCountIs(MAX_STEPS),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     // When the browser aborts (Stop button, closed tab), generation stops instead of running on.
     abortSignal: req.signal,
   });
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    // Without onError the SDK hides every error behind a generic message. ToolError messages are
+    // written for users, so they pass through; anything unexpected stays generic.
+    stream: toUIMessageStream({ stream: result.stream, onError: toolErrorMessage }),
   });
 }

@@ -15,6 +15,8 @@ import { anthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { simulateReadableStream, type LanguageModel } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
+import { getPageMeta } from "@/lib/page-meta-tool";
+import type { PageMetaResult } from "@/lib/page-meta-types";
 
 // ---- Prompt -------------------------------------------------------------------------------
 // Short on purpose. Tone matches the portfolio voice: blunt, no overselling.
@@ -23,7 +25,14 @@ export const SYSTEM_PROMPT = [
   "Answer plainly and briefly. No filler, no hype, no flattery.",
   "If you are not sure, say so instead of guessing.",
   "Use short paragraphs. Use a fenced code block only when you show code.",
+  "When the user gives a web address or asks about a page's meta tags, call the getPageMeta tool and base your answer only on its result.",
+  "If the tool fails, say what went wrong in one sentence. Do not guess the page's tags.",
 ].join(" ");
+
+// ---- Tools -----------------------------------------------------------------------------------
+// Every tool the route may call. Add new tools here so the route handler never changes.
+export const TOOLS = { getPageMeta };
+export const MAX_STEPS = 3; // model call, tool run, model summary
 
 // ---- Limits (a public preview can be abused, so cap cost per request) -----------------------
 export const MAX_OUTPUT_TOKENS = 600;
@@ -53,36 +62,100 @@ export function getChatModel(): ChatModel {
 }
 
 // ---- Demo model ----------------------------------------------------------------------------
-// Streams a canned reply word by word through the same pipeline as a real model, so streaming,
-// stop, and error handling behave the same. It echoes the last user message so it feels alive.
+// Streams through the same pipeline as a real model, so streaming, stop, tool calls and errors
+// behave the same. If the user's message contains a web address it makes a REAL getPageMeta tool
+// call (the tool runs for real on the server); after the tool result it writes a short summary.
+// Anything else gets a canned reply that echoes the message.
+
+const ZERO_USAGE = (tokens: number) => ({
+  inputTokens: { total: 0, noCache: 0, cacheRead: undefined, cacheWrite: undefined },
+  outputTokens: { total: tokens, text: tokens, reasoning: undefined },
+});
 
 function createDemoModel(): LanguageModel {
   return new MockLanguageModelV4({
     doStream: async (options) => {
-      const reply = buildDemoReply(lastUserText(options.prompt));
-      const words = reply.split(/(?<=\s)/); // keep the trailing space on each word
-      return {
-        stream: simulateReadableStream({
-          initialDelayInMs: 900, // long enough to see the thinking indicator
-          chunkDelayInMs: 45,
-          chunks: [
-            { type: "text-start" as const, id: "demo-1" },
-            ...words.map((delta) => ({ type: "text-delta" as const, id: "demo-1", delta })),
-            { type: "text-end" as const, id: "demo-1" },
-            {
-              type: "finish" as const,
-              finishReason: { unified: "stop" as const, raw: undefined },
-              logprobs: undefined,
-              usage: {
-                inputTokens: { total: 0, noCache: 0, cacheRead: undefined, cacheWrite: undefined },
-                outputTokens: { total: words.length, text: words.length, reasoning: undefined },
-              },
-            },
-          ],
-        }),
-      };
+      const toolResult = pendingToolResult(options.prompt);
+      if (toolResult) return { stream: textStream(describeToolResult(toolResult)) };
+      const url = findUrl(lastUserText(options.prompt));
+      if (url) return { stream: toolCallStream(url) };
+      return { stream: textStream(buildDemoReply(lastUserText(options.prompt))) };
     },
   });
+}
+
+function textStream(reply: string) {
+  const words = reply.split(/(?<=\s)/); // keep the trailing space on each word
+  return simulateReadableStream({
+    initialDelayInMs: 900, // long enough to see the thinking indicator
+    chunkDelayInMs: 45,
+    chunks: [
+      { type: "text-start" as const, id: "demo-1" },
+      ...words.map((delta) => ({ type: "text-delta" as const, id: "demo-1", delta })),
+      { type: "text-end" as const, id: "demo-1" },
+      {
+        type: "finish" as const,
+        finishReason: { unified: "stop" as const, raw: undefined },
+        logprobs: undefined,
+        usage: ZERO_USAGE(words.length),
+      },
+    ],
+  });
+}
+
+// The tool input arrives in small pieces, slowly enough that the "input streaming" state is visible.
+function toolCallStream(url: string) {
+  const id = `demo-call-${Date.now()}`;
+  const input = JSON.stringify({ url });
+  const pieces = input.match(/.{1,6}/g) ?? [input];
+  return simulateReadableStream({
+    initialDelayInMs: 600,
+    chunkDelayInMs: 160,
+    chunks: [
+      { type: "tool-input-start" as const, id, toolName: "getPageMeta" },
+      ...pieces.map((delta) => ({ type: "tool-input-delta" as const, id, delta })),
+      { type: "tool-input-end" as const, id },
+      { type: "tool-call" as const, toolCallId: id, toolName: "getPageMeta", input },
+      {
+        type: "finish" as const,
+        finishReason: { unified: "tool-calls" as const, raw: undefined },
+        logprobs: undefined,
+        usage: ZERO_USAGE(pieces.length),
+      },
+    ],
+  });
+}
+
+function findUrl(text: string): string | null {
+  const match = text.match(/https?:\/\/[^\s"'<>)]+/i);
+  return match ? match[0].replace(/[.,;:!?]+$/, "") : null;
+}
+
+type ToolOutput = { type?: string; value?: unknown };
+
+// The tool result is in the prompt only when the last message is the tool message: that means the
+// tool just ran and the model is being called again to write its answer.
+function pendingToolResult(prompt: ReadonlyArray<{ role: string; content: unknown }>): ToolOutput | null {
+  const last = prompt[prompt.length - 1];
+  if (!last || last.role !== "tool" || !Array.isArray(last.content)) return null;
+  for (const part of last.content as Array<{ type?: string; output?: ToolOutput }>) {
+    if (part?.type === "tool-result" && part.output) return part.output;
+  }
+  return null;
+}
+
+function describeToolResult(output: ToolOutput): string {
+  if (output.type !== "json" || typeof output.value !== "object" || output.value === null) {
+    return `I could not read that page. ${typeof output.value === "string" ? output.value : "The tool reported an error."}`;
+  }
+  const result = output.value as PageMetaResult;
+  const failing = result.checks.filter((check) => !check.ok).map((check) => check.label.toLowerCase());
+  return [
+    `I read ${result.title ? `"${result.title}"` : "the page"} and ran ${result.total} meta checks. ${result.passed} passed.`,
+    failing.length ? `Needs work: ${failing.join(", ")}.` : "Nothing needs fixing.",
+    "",
+    "This summary is written by the built-in demo model from the tool result. A real model would write its own.",
+  ].join("\n");
 }
 
 function lastUserText(prompt: ReadonlyArray<{ role: string; content: unknown }>): string {

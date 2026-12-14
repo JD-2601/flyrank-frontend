@@ -104,3 +104,56 @@ describe("GET /api/chat", () => {
     expect(JSON.parse(raw).provider).toBe("claude");
   });
 });
+
+// ---- FE-07: tool calls through the same route (demo model makes a real tool call) ------------
+async function readEvents(res: Response) {
+  const raw = await res.text();
+  return raw
+    .split("\n")
+    .filter((line) => line.startsWith("data: {"))
+    .map((line) => JSON.parse(line.slice(6)) as { type: string; errorText?: string; toolName?: string; delta?: string });
+}
+
+describe("POST /api/chat with a tool call", () => {
+  it("streams every tool state in order, then ends in a designed error for a blocked address", async () => {
+    const res = await post({ messages: [userMessage("Check the meta tags on http://localhost:3000")] });
+    expect(res.status).toBe(200);
+    const events = await readEvents(res);
+    const types = events.map((event) => event.type);
+
+    const order = ["tool-input-start", "tool-input-delta", "tool-input-available", "tool-output-error"];
+    let cursor = -1;
+    for (const type of order) {
+      const index = types.indexOf(type, cursor + 1);
+      expect(index, `expected ${type} after position ${cursor}`).toBeGreaterThan(cursor);
+      cursor = index;
+    }
+    expect(events.find((event) => event.type === "tool-output-error")?.errorText).toMatch(/blocked/i);
+
+    // After the failed tool the model still writes a plain-language follow-up: no crash.
+    const text = events
+      .filter((event) => event.type === "text-delta")
+      .map((event) => event.delta ?? "")
+      .join("");
+    expect(text).toMatch(/could not read that page/i);
+  });
+
+  it("accepts a conversation whose earlier tool call was cut off (Stop pressed mid-tool)", async () => {
+    const stuck = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        {
+          type: "tool-getPageMeta",
+          toolCallId: "call-1",
+          state: "input-available",
+          input: { url: "https://example.com" },
+        },
+      ],
+    };
+    const res = await post({ messages: [userMessage("first"), stuck, { ...userMessage("hello again"), id: "u2" }] });
+    expect(res.status).toBe(200);
+    const events = await readEvents(res);
+    expect(events.some((event) => event.type === "text-delta")).toBe(true);
+  });
+});

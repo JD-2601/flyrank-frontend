@@ -1,37 +1,37 @@
 "use client";
 
 import { useChat } from "@ai-sdk/react";
-import { DefaultChatTransport, type UIMessage } from "ai";
+import { DefaultChatTransport } from "ai";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import RichText from "@/components/RichText";
+import ToolCard from "@/components/ToolCard";
+import type { AppMessage } from "@/lib/chat-types";
 import { isNearBottom } from "@/lib/scroll";
 
 const STORAGE_KEY = "flyrank-chat-v1";
 const SUGGESTIONS = [
   "Explain streaming in two sentences.",
   "Write a tiny TypeScript debounce function.",
+  "Check the meta tags on https://github.com",
+  "Check the meta tags on http://localhost:3000 (blocked on purpose)",
   "What should I check before shipping a chat UI?",
 ];
 
-function loadSavedMessages(): UIMessage[] {
+function loadSavedMessages(): AppMessage[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const saved: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(saved) ? (saved as UIMessage[]) : [];
+    return Array.isArray(saved) ? (saved as AppMessage[]) : [];
   } catch {
     return []; // corrupt or blocked storage: start fresh
   }
 }
 
-function textOf(message: UIMessage): string {
-  return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
-}
-
 export default function Chat() {
   // This component only renders in the browser (see ChatClient), so reading storage here is safe.
-  const [initialMessages] = useState<UIMessage[]>(loadSavedMessages);
-  const { messages, sendMessage, status, stop, regenerate, setMessages } = useChat<UIMessage>({
+  const [initialMessages] = useState<AppMessage[]>(loadSavedMessages);
+  const { messages, sendMessage, status, stop, regenerate, setMessages } = useChat<AppMessage>({
     messages: initialMessages,
     transport: new DefaultChatTransport({ api: "/api/chat" }),
   });
@@ -121,16 +121,17 @@ export default function Chat() {
   };
 
   // One list for real messages AND the "waiting for first token" placeholder. The live assistant
-  // bubble always has the key "assistant-live", so the thinking dots turn into text inside the same
-  // element: a handoff, not a swap, so nothing flickers.
-  const items = messages.map((message, index) => ({
-    key: message.role === "assistant" && index === messages.length - 1 && busy ? "assistant-live" : message.id,
-    role: message.role,
-    text: textOf(message),
-    live: message.role === "assistant" && index === messages.length - 1 && busy,
-  }));
+  // bubble always has the key "assistant-live", so the thinking dots turn into text (or a tool card)
+  // inside the same element: a handoff, not a swap, so nothing flickers.
+  const lastIndex = messages.length - 1;
+  const items: { key: string; role: AppMessage["role"]; parts: AppMessage["parts"]; live: boolean }[] = messages.map(
+    (message, index) => {
+      const live = message.role === "assistant" && index === lastIndex && busy;
+      return { key: live ? "assistant-live" : message.id, role: message.role, parts: message.parts, live };
+    },
+  );
   if (status === "submitted") {
-    items.push({ key: "assistant-live", role: "assistant", text: "", live: true });
+    items.push({ key: "assistant-live", role: "assistant", parts: [], live: true });
   }
 
   return (
@@ -178,29 +179,49 @@ export default function Chat() {
             </div>
           ) : (
             <ul className="space-y-3">
-              {items.map((item) => (
-                <li key={item.key} className={`msg-in flex ${item.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <div
-                    className={
-                      item.role === "user"
-                        ? "max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--text)] px-4 py-2.5 text-[15px] leading-6 text-[var(--bg)]"
-                        : "max-w-[92%] rounded-2xl rounded-bl-sm border border-[var(--border)] bg-white px-4 py-2.5 text-[15px] leading-6"
-                    }
-                  >
-                    {item.role === "assistant" && item.live && item.text === "" ? (
-                      <span role="status" aria-label="Thinking" className="flex h-6 items-center gap-1">
-                        <span className="dot" />
-                        <span className="dot" />
-                        <span className="dot" />
-                      </span>
-                    ) : item.role === "user" ? (
-                      <p className="whitespace-pre-wrap break-words">{item.text}</p>
-                    ) : (
-                      <RichText text={item.text} streaming={item.live} />
-                    )}
-                  </div>
-                </li>
-              ))}
+              {items.map((item) => {
+                const hasContent = item.parts.some(
+                  (part) => (part.type === "text" && part.text !== "") || part.type === "tool-getPageMeta",
+                );
+                const hasTool = item.parts.some((part) => part.type === "tool-getPageMeta");
+                return (
+                  <li key={item.key} className={`msg-in flex ${item.role === "user" ? "justify-end" : "justify-start"}`}>
+                    <div
+                      className={
+                        item.role === "user"
+                          ? "max-w-[85%] rounded-2xl rounded-br-sm bg-[var(--text)] px-4 py-2.5 text-[15px] leading-6 text-[var(--bg)]"
+                          : `${hasTool ? "w-[92%]" : "max-w-[92%]"} rounded-2xl rounded-bl-sm border border-[var(--border)] bg-white px-4 py-2.5 text-[15px] leading-6`
+                      }
+                    >
+                      {item.role === "assistant" && item.live && !hasContent ? (
+                        <span role="status" aria-label="Thinking" className="flex h-6 items-center gap-1">
+                          <span className="dot" />
+                          <span className="dot" />
+                          <span className="dot" />
+                        </span>
+                      ) : item.role === "user" ? (
+                        <p className="whitespace-pre-wrap break-words">
+                          {item.parts.map((part) => (part.type === "text" ? part.text : "")).join("")}
+                        </p>
+                      ) : (
+                        item.parts.map((part, partIndex) =>
+                          part.type === "text" ? (
+                            part.text ? (
+                              <RichText
+                                key={partIndex}
+                                text={part.text}
+                                streaming={item.live && partIndex === item.parts.length - 1}
+                              />
+                            ) : null
+                          ) : part.type === "tool-getPageMeta" ? (
+                            <ToolCard key={part.toolCallId} part={part} live={item.live} />
+                          ) : null,
+                        )
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
