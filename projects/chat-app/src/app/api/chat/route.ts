@@ -15,7 +15,7 @@ import {
   TOOLS,
   getChatModel,
 } from "@/lib/chat-config";
-import { toolErrorMessage } from "@/lib/page-meta-tool";
+import { ToolError } from "@/lib/page-meta-tool";
 
 // Allow streaming responses up to 30 seconds.
 export const maxDuration = 30;
@@ -49,6 +49,14 @@ export async function POST(req: Request) {
     return Response.json({ error: `Message is too long (max ${MAX_USER_MESSAGE_CHARS} characters).` }, { status: 400 });
   }
 
+  // Sabotage switch (FE-08): simulate a rate limit. Demo model only.
+  if (lastText.startsWith("/fail-429") && getChatModel().provider === "demo") {
+    return Response.json(
+      { error: "Rate limit reached. Try again in a minute." },
+      { status: 429, headers: { "Retry-After": "60" } },
+    );
+  }
+
   const { model } = getChatModel();
 
   const result = streamText({
@@ -67,6 +75,9 @@ export async function POST(req: Request) {
   return createUIMessageStreamResponse({
     // Without onError the SDK hides every error behind a generic message. ToolError messages are
     // written for users, so they pass through; anything unexpected stays generic.
-    stream: toUIMessageStream({ stream: result.stream, onError: toolErrorMessage }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      onError: (error) => (error instanceof ToolError ? error.message : "The reply was interrupted. Please try again."),
+    }),
   });
 }

@@ -7,6 +7,7 @@ import RichText from "@/components/RichText";
 import ToolCard from "@/components/ToolCard";
 import type { AppMessage } from "@/lib/chat-types";
 import { isNearBottom } from "@/lib/scroll";
+import { describeChatError } from "@/lib/chat-errors";
 
 const STORAGE_KEY = "flyrank-chat-v1";
 const SUGGESTIONS = [
@@ -31,7 +32,7 @@ function loadSavedMessages(): AppMessage[] {
 export default function Chat() {
   // This component only renders in the browser (see ChatClient), so reading storage here is safe.
   const [initialMessages] = useState<AppMessage[]>(loadSavedMessages);
-  const { messages, sendMessage, status, stop, regenerate, setMessages } = useChat<AppMessage>({
+  const { messages, sendMessage, status, stop, regenerate, setMessages, error } = useChat<AppMessage>({
     messages: initialMessages,
     transport: new DefaultChatTransport({ api: "/api/chat" }),
   });
@@ -227,8 +228,10 @@ export default function Chat() {
 
           {status === "error" && (
             <div role="alert" className="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-900">
-              Something went wrong getting a reply.{" "}
-              <button type="button" onClick={() => void regenerate()} className="font-semibold underline">
+                            {describeChatError(error)}{" "}
+              <button type="button" onClick={() => {
+  if (!busy) void regenerate();
+}} className="font-semibold underline">
                 Try again
               </button>
             </div>

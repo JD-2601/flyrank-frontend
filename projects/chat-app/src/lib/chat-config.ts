@@ -75,12 +75,31 @@ const ZERO_USAGE = (tokens: number) => ({
 function createDemoModel(): LanguageModel {
   return new MockLanguageModelV4({
     doStream: async (options) => {
+      const text = lastUserText(options.prompt);
+      // Sabotage switches (FE-08): type these in the chat to trigger a failure on purpose.
+      if (text.startsWith("/fail-start")) throw new Error("Demo failure: model unavailable");
+      if (text.startsWith("/fail-mid")) return { stream: failMidStream() };
+
       const toolResult = pendingToolResult(options.prompt);
       if (toolResult) return { stream: textStream(describeToolResult(toolResult)) };
-      const url = findUrl(lastUserText(options.prompt));
+      const url = findUrl(text);
       if (url) return { stream: toolCallStream(url) };
-      return { stream: textStream(buildDemoReply(lastUserText(options.prompt))) };
+      return { stream: textStream(buildDemoReply(text)) };
     },
+  });
+}
+
+// Streams a few words, then the connection "drops".
+function failMidStream() {
+  return simulateReadableStream({
+    initialDelayInMs: 600,
+    chunkDelayInMs: 120,
+    chunks: [
+      { type: "text-start" as const, id: "demo-fail" },
+      { type: "text-delta" as const, id: "demo-fail", delta: "Streaming along nicely, then " },
+      { type: "text-delta" as const, id: "demo-fail", delta: "the connection " },
+      { type: "error" as const, error: new Error("Demo failure: connection dropped mid-stream") },
+    ],
   });
 }
 
