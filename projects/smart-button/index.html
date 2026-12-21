@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buttons with a Brain</title>
+<style>
+:root{--bg:#fafafa;--fg:#111;--muted:#666;--accent:#4f6df5;--ok:#16a34a;--err:#dc2626;--ease:cubic-bezier(.2,.8,.2,1)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.5 Inter,system-ui,sans-serif;padding:24px}
+main{width:100%;max-width:560px}
+h1{font-size:1.4rem;margin:0 0 4px}
+h2{font-size:1rem;margin:28px 0 8px}
+p,li{color:var(--muted);margin:0 0 8px}
+ul{padding-left:20px;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}
+fieldset{border:1px solid #ddd;border-radius:10px;padding:10px 14px;margin:0}
+legend{font-size:.85rem;color:var(--muted)}
+label{display:inline-flex;align-items:center;gap:6px;margin-right:12px;font-size:.9rem}
+
+.sbtn{position:relative;width:200px;height:48px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer;overflow:hidden;
+  transition:transform 120ms var(--ease),background-color 250ms ease,box-shadow 200ms ease}
+.sbtn:hover{box-shadow:0 6px 16px rgba(79,109,245,.35);transform:translateY(-1px)}
+.sbtn:active{transform:scale(.97)}
+.sbtn:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.sbtn[data-state=success]{background:var(--ok)}
+.sbtn[data-state=error]{background:var(--err);animation:shake 360ms ease}
+.sbtn[disabled]{background:#c7ccd9;cursor:not-allowed;box-shadow:none;transform:none}
+
+.layer{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;opacity:0;transform:translateY(100%);
+  transition:opacity 220ms ease,transform 260ms var(--ease);pointer-events:none}
+.sbtn[data-state=idle] .l-idle,.sbtn[data-state=loading] .l-loading,
+.sbtn[data-state=success] .l-success,.sbtn[data-state=error] .l-error{opacity:1;transform:none}
+
+.spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin 700ms linear infinite}
+.l-success svg{width:18px;height:18px;transform:scale(.6);transition:transform 260ms var(--ease)}
+.sbtn[data-state=success] .l-success svg{transform:scale(1)}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shake{20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+
+@media (prefers-reduced-motion:reduce){
+  .sbtn,.layer{transition:opacity 150ms ease,background-color 150ms ease}
+  .layer{transform:none}
+  .sbtn:hover,.sbtn:active{transform:none}
+  .sbtn[data-state=error]{animation:none}
+  .spinner{animation:none}
+  .l-success svg{transform:none;transition:none}
+}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Buttons with a Brain</h1>
+  <p>Click a button. Every state change is a transition, and the button always tells you what is happening.</p>
+
+  <div class="row">
+    <button type="button" id="send" class="sbtn"></button>
+    <button type="button" id="save" class="sbtn"></button>
+  </div>
+
+  <div class="row">
+    <fieldset>
+      <legend>Next result (demo triggers)</legend>
+      <label><input type="radio" name="mode" value="random" checked> Random (20% fail)</label>
+      <label><input type="radio" name="mode" value="ok"> Always succeed</label>
+      <label><input type="radio" name="mode" value="fail"> Always fail</label>
+    </fieldset>
+    <label><input type="checkbox" id="dis"> Disable buttons</label>
+  </div>
+
+  <h2>Motion choices</h2>
+  <ul>
+    <li><b>Label and icon swaps: 260ms, cubic-bezier(.2,.8,.2,1).</b> Fast start, soft landing. Things that enter the screen should slow down as they arrive.</li>
+    <li><b>Fade: 220ms.</b> Slightly shorter than the slide, so the old state is gone just before the new one lands.</li>
+    <li><b>Press: 120ms.</b> Press feedback has to feel instant, so it is the shortest.</li>
+    <li><b>Colour change: 250ms.</b> Colour carries the meaning (blue, green, red), so it gets enough time to be noticed.</li>
+    <li><b>Error shake: 360ms, once.</b> Catches the eye without nagging. The red colour and the "Retry" label stay.</li>
+    <li><b>Only transform and opacity animate.</b> The button has a fixed width, so nothing triggers layout.</li>
+    <li><b>Interruptible.</b> CSS transitions reverse from where they are. Clicks are ignored while loading, and each run has an id so an old timer cannot change a newer state.</li>
+    <li><b>Reduced motion:</b> slides, press, hover lift, spinner spin and shake are removed. The fades, colours and labels stay.</li>
+  </ul>
+</main>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+var mode = "random";
+document.querySelectorAll("input[name=mode]").forEach(function (r) {
+  r.addEventListener("change", function () { mode = r.value; });
+});
+var live = document.getElementById("live");
+
+function fakeCall() {
+  return new Promise(function (resolve, reject) {
+    setTimeout(function () {
+      var fail = mode === "fail" || (mode === "random" && Math.random() < 0.2);
+      if (fail) reject(new Error("fail")); else resolve();
+    }, 900 + Math.random() * 900);
+  });
+}
+
+var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>';
+
+function smartButton(btn, t) {
+  btn.innerHTML =
+    '<span class="layer l-idle">' + t.idle + "</span>" +
+    '<span class="layer l-loading"><i class="spinner"></i>' + t.loading + "</span>" +
+    '<span class="layer l-success">' + CHECK + t.success + "</span>" +
+    '<span class="layer l-error">' + t.error + "</span>";
+  var run = 0, timer;
+  function set(state, announce) {
+    btn.dataset.state = state;
+    btn.setAttribute("aria-label", t[state]);
+    if (announce) live.textContent = t[state];
+  }
+  set("idle", false);
+  btn.addEventListener("click", function () {
+    var s = btn.dataset.state;
+    if (s === "loading" || s === "success") return;
+    var id = ++run;
+    clearTimeout(timer);
+    set("loading", true);
+    fakeCall().then(function () {
+      if (id !== run) return;
+      set("success", true);
+      timer = setTimeout(function () { if (id === run) set("idle", false); }, 1800);
+    }).catch(function () {
+      if (id !== run) return;
+      set("error", true);
+    });
+  });
+}
+
+var send = document.getElementById("send");
+var save = document.getElementById("save");
+smartButton(send, { idle: "Send message", loading: "Sending…", success: "Sent", error: "Failed. Retry?" });
+smartButton(save, { idle: "Save", loading: "Saving…", success: "Saved", error: "Failed. Retry?" });
+
+document.getElementById("dis").addEventListener("change", function (e) {
+  send.disabled = save.disabled = e.target.checked;
+});
+</script>
+</body>
+</html>
