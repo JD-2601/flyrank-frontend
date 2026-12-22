@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jahnavi Dayalani</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='1' y='1' width='30' height='30' rx='6' fill='%23FAFAFA' stroke='%23111' stroke-width='2'/><text x='16' y='22' font-family='Arial' font-weight='700' font-size='15' text-anchor='middle' fill='%23111'>JD</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #FAFAFA; color: #111; font: 1.0625rem/1.6 Inter, system-ui, sans-serif; }
+  main { max-width: 40rem; margin: 0 auto; padding: 0 1.25rem; }
+  section { padding: 3.5rem 0; }
+  h1, h2, h3 { font-weight: 600; line-height: 1.15; }
+  h1 { font-size: clamp(2.2rem, 8vw, 3.5rem); letter-spacing: -0.02em; margin: 0 0 1rem; }
+  h3 { margin: 2rem 0 .25rem; font-size: 1.1rem; }
+  p { margin: .25rem 0 1rem; }
+  a { color: #4F6DF5; }
+  label { display: block; margin-top: 1rem; }
+  input, textarea { width: 100%; font: inherit; padding: .6rem; border: 1px solid #111; border-radius: 4px; background: #fff; color: #111; }
+  button { margin-top: 1rem; font: inherit; font-weight: 600; padding: .7rem 1.4rem; border: 0; border-radius: 4px; background: #4F6DF5; color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  :focus-visible { outline: 3px solid #4F6DF5; outline-offset: 2px; }
+  .trap { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>I don't pretend AI wasn't there. I just make sure it was right.</h1>
+    <p>Jahnavi Dayalani, frontend intern at FlyRank.</p>
+    <a href="#work">See the work</a>
+  </section>
+
+  <section id="work">
+    <h2>Work</h2>
+    <h3><a href="https://flyrank-frontend-chat-app.vercel.app">Streaming chat app</a></h3>
+    <p>Streaming replies, a tool call, clear error states, a loading skeleton and automated tests.</p>
+    <h3><a href="https://flyrank-frontend-smart-button.vercel.app">Smart button</a></h3>
+    <p>One button with five states and reduced-motion support.</p>
+  </section>
+
+  <section>
+    <h2>About</h2>
+    <p>Frontend intern at FlyRank, building with Claude and learning fast.</p>
+  </section>
+
+  <section id="contact">
+    <h2>Got a question?</h2>
+    <form id="form">
+      <label for="name">Name</label>
+      <input id="name" name="name" required autocomplete="name">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" required autocomplete="email">
+      <label for="message">Message</label>
+      <textarea id="message" name="message" rows="5" required></textarea>
+      <input class="trap" name="_honey" tabindex="-1" autocomplete="off">
+      <input type="hidden" name="_subject" value="Portfolio message">
+      <button id="send">Send message</button>
+      <p id="status" role="status"></p>
+    </form>
+  </section>
+</main>
+<script>
+  const form = document.getElementById('form');
+  const send = document.getElementById('send');
+  const status = document.getElementById('status');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    send.disabled = true;
+    status.textContent = 'Sending…';
+    try {
+      const res = await fetch('https://formsubmit.co/ajax/jdma0308@gmail.com', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: new FormData(form)
+      });
+      const data = await res.json();
+      if (!res.ok || String(data.success) !== 'true') throw new Error(data.message);
+      form.reset();
+      status.textContent = 'Message sent. Thank you.';
+    } catch (err) {
+      status.textContent = 'Message not sent. Try again, or email jdma0308@gmail.com.';
+      console.error(err);
+    } finally {
+      send.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
