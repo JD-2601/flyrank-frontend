@@ -88,5 +88,16 @@
     }
   });
 </script>
+<script>
+document.addEventListener('input', function (e) {
+  var el = e.target;
+  if (el.matches('input[type=email]')) {
+    var ok = !el.value || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(el.value);
+    el.setCustomValidity(ok ? '' : 'Enter a full email, like name@example.com');
+  } else if (el.matches('textarea, input[type=text], input:not([type])')) {
+    el.setCustomValidity(el.value && !el.value.trim() ? 'This cannot be only spaces.' : '');
+  }
+});
+</script>
 </body>
 </html>
