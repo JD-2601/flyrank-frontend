@@ -271,7 +271,7 @@ export default function Chat() {
         {busy ? (
           <button
             type="button"
-            onClick={() => stop()}
+            onClick={() => { stop(); document.getElementById("chat-input")?.focus(); }}
             className="h-11 rounded-xl border border-[var(--text)] px-4 text-sm font-semibold"
           >
             Stop
