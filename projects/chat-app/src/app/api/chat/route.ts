@@ -26,7 +26,22 @@ export async function GET() {
   return Response.json({ provider, label });
 }
 
+// Best-effort limit: 20 messages a minute per visitor, counted separately on each server instance.
+const hits = new Map<string, number[]>();
+function tooMany(ip: string) {
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((time) => now - time < 60_000);
+  recent.push(now);
+  if (hits.size > 1000) hits.clear();
+  hits.set(ip, recent);
+  return recent.length > 20;
+}
+
 export async function POST(req: Request) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local";
+  if (tooMany(ip)) {
+    return Response.json({ error: "Rate limit reached. Try again in a minute." }, { status: 429, headers: { "Retry-After": "60" } });
+  }
   let body: unknown;
   try {
     body = await req.json();
@@ -36,6 +51,10 @@ export async function POST(req: Request) {
 
   if (typeof body !== "object" || body === null || !("messages" in body) || !Array.isArray(body.messages)) {
     return Response.json({ error: "Expected { messages: [...] }." }, { status: 400 });
+  }
+
+  if (JSON.stringify(body.messages).length > 60_000) {
+    return Response.json({ error: "Conversation is too long. Press Clear to start again." }, { status: 413 });
   }
 
   // Keep cost bounded: only the recent history goes to the model.
