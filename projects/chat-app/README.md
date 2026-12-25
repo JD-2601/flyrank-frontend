@@ -96,3 +96,58 @@ src/lib/page-meta-types.ts    shared result types (safe for the browser)
 src/components/Chat.tsx       chat UI, auto-scroll, stop, persistence
 src/components/ToolCard.tsx   the tool lifecycle UI
 ```
+
+## Live demo and screenshot
+
+https://flyrank-frontend-chat-app.vercel.app
+
+![Reply streaming with the Stop button](docs/chat.png)
+
+## Run from a fresh clone
+
+Needs Node.js 20.9 or newer.
+
+```bash
+git clone https://github.com/JD-2601/flyrank-frontend.git
+cd flyrank-frontend/projects/chat-app
+npm install
+npm run dev
+```
+
+## Environment variables
+
+All are optional. Put them in `.env.local` and never commit that file.
+
+| Name | Purpose |
+| --- | --- |
+| `ANTHROPIC_API_KEY` | Use Claude |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | Use Gemini if there is no Anthropic key |
+| `CLAUDE_MODEL` | Override the Claude model |
+| `GEMINI_MODEL` | Override the Gemini model |
+
+The live site has no key set, so it runs the demo model.
+
+## Abuse limits
+
+- 20 messages a minute per IP address. It is kept in memory per server instance, so it is best effort only.
+- 2000 characters per message, the last 20 messages sent to the model, 600 output tokens, 3 steps.
+- Requests with over 60,000 characters of history are refused.
+- `maxDuration` is 30 seconds.
+
+## Decisions
+
+- One config file picks the model, so adding a key needs no code change.
+- The demo model keeps the site usable at zero cost.
+- The conversation is saved in the browser, so there is no database.
+
+## Browser check
+
+Chrome, Edge and Safari on iPhone worked. Firefox and desktop Safari were not tested.
+
+## How AI tools built this
+
+AI wrote most of the code. I ran it, tested it and fixed problems with its help.
+
+- Claude wrote the accessibility fixes (main landmark, focus after Stop) and the rate limit and size cap.
+- I tried the live app by hand, ran Lighthouse and did a keyboard-only test.
+- Not checked by hand: triggering the rate limit on the live site.
