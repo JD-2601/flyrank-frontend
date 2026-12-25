@@ -1,0 +1,101 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jahnavi Dayalani | Shader hero</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:linear-gradient(160deg,#0b1030,#27307a 55%,#0f5e63);color:#fff;font:18px system-ui,sans-serif;text-align:center}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+main{position:relative;margin:16px;padding:24px;border-radius:16px;background:rgba(5,8,25,.65)}
+h1{margin:0 0 8px;font-size:clamp(2rem,8vw,4rem)}
+p{margin:0}
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<main>
+<h1>Jahnavi Dayalani</h1>
+<p>Frontend AI Engineering intern. I build with AI and check the work.</p>
+</main>
+<script id="frag" type="x-shader/x-fragment">
+precision mediump float;
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform vec2 u_mouse;
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+
+  float lean = (u_mouse.x - uv.x) * 0.6 * u_mouse.y;
+
+  float wave1 = sin((uv.x + lean) * 5.0 + u_time * 0.4) * 0.12;
+  float wave2 = sin((uv.x - lean) * 9.0 - u_time * 0.3) * 0.08;
+
+  float band1 = smoothstep(0.35, 0.0, abs(uv.y - 0.65 - wave1));
+  float band2 = smoothstep(0.25, 0.0, abs(uv.y - 0.40 - wave2));
+
+  vec3 color = vec3(0.03, 0.05, 0.16);
+  color += band1 * vec3(0.10, 0.65, 0.55);
+  color += band2 * vec3(0.45, 0.20, 0.75);
+
+  float grain = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+  color += (grain - 0.5) * 0.05;
+
+  gl_FragColor = vec4(color, 1.0);
+}
+</script>
+<script>
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl');
+if (gl) {
+  const shader = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const program = gl.createProgram();
+  gl.attachShader(program, shader(gl.VERTEX_SHADER, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
+  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, document.getElementById('frag').textContent));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+  const p = gl.getAttribLocation(program, 'p');
+  gl.enableVertexAttribArray(p);
+  gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  const at = name => gl.getUniformLocation(program, name);
+  const uTime = at('u_time'), uRes = at('u_resolution'), uMouse = at('u_mouse');
+
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let mouse = [0.5, 0.5], eased = [0.5, 0.5], frame = 0;
+
+  function draw(ms) {
+    eased = eased.map((v, i) => v + (mouse[i] - v) * 0.05);
+    gl.uniform1f(uTime, ms / 1000);
+    gl.uniform2f(uRes, canvas.width, canvas.height);
+    gl.uniform2f(uMouse, eased[0], eased[1]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function loop(ms) { draw(ms); frame = requestAnimationFrame(loop); }
+  function resize() {
+    const ratio = Math.min(devicePixelRatio, 1.5);
+    canvas.width = innerWidth * ratio;
+    canvas.height = innerHeight * ratio;
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (still) draw(0);
+  }
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => mouse = [e.clientX / innerWidth, 1 - e.clientY / innerHeight]);
+  document.addEventListener('visibilitychange', () => {
+    cancelAnimationFrame(frame);
+    if (!document.hidden && !still) frame = requestAnimationFrame(loop);
+  });
+  resize();
+  if (!still) frame = requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
