@@ -151,3 +151,37 @@ AI wrote most of the code. I ran it, tested it and fixed problems with its help.
 - Claude wrote the accessibility fixes (main landmark, focus after Stop) and the rate limit and size cap.
 - I tried the live app by hand, ran Lighthouse and did a keyboard-only test.
 - Not checked by hand: triggering the rate limit on the live site.
+
+## Capstone: meta tag checker chat (FL-09)
+
+This chat app was adopted as my capstone at the end of the track. It is for people shipping their own sites who want a quick meta tag check before sharing a link.
+
+### Usage
+Send: `Check the meta tags on https://github.com`
+
+### Architecture
+```mermaid
+flowchart LR
+  Browser --> Route[/api/chat: limits/]
+  Route --> Model[Model or demo model]
+  Model --> Tool[getPageMeta]
+  Tool --> Site[Public web page]
+  Tool --> Card[Result card in browser]
+```
+
+### Eval results (live site, 27 December 2026)
+| Input | Expected | Result |
+| --- | --- | --- |
+| My portfolio | Report card | Pass: 5/6, canonical link missing |
+| github.com | Report card | Pass: 4/6, title and description too long |
+| localhost:3000 | Blocked | Pass |
+| An image file | Rejected as not HTML | Pass |
+| A domain that does not exist | Site not found | Pass |
+
+This is the only recorded eval of this capstone. There is no earlier version to compare with.
+
+### Limitations
+- The live site uses a demo model, so the written summary is templated, not real AI.
+- It only reads the HTML the server returns, so tags added later by JavaScript are missed.
+- The length ranges are simple rules of thumb.
+- The rate limit is kept per server instance.
