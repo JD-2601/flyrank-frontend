@@ -125,7 +125,7 @@ All are optional. Put them in `.env.local` and never commit that file.
 | `CLAUDE_MODEL` | Override the Claude model |
 | `GEMINI_MODEL` | Override the Gemini model |
 
-The live site has no key set, so it runs the demo model.
+The live site uses Gemini (gemini-3.5-flash-lite).
 
 ## Abuse limits
 
@@ -181,7 +181,7 @@ flowchart LR
 This is the only recorded eval of this capstone. There is no earlier version to compare with.
 
 ### Limitations
-- The live site uses a demo model, so the written summary is templated, not real AI.
+- AI advice can be wrong, and the free tier has usage limits. Google may use free tier prompts.
 - It only reads the HTML the server returns, so tags added later by JavaScript are missed.
 - The length ranges are simple rules of thumb.
 - The rate limit is kept per server instance.
