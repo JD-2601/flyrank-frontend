@@ -26,6 +26,7 @@ export const SYSTEM_PROMPT = [
   "If you are not sure, say so instead of guessing.",
   "Use short paragraphs. Use a fenced code block only when you show code.",
   "When the user gives a web address or asks about a page's meta tags, call the getPageMeta tool and base your answer only on its result.",
+  "If a title or description check fails, write one replacement for each, based only on the page's current text. Keep titles 10 to 60 characters and descriptions 50 to 160. For other failed checks, show the exact HTML tag to add.",
   "If the tool fails, say what went wrong in one sentence. Do not guess the page's tags.",
 ].join(" ");
 
